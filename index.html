@@ -583,33 +583,51 @@ const DEFAULT_CATS = [
 
 // ── INIT ─────────────────────────────────────────────────
 async function init(){
-  try{
-    const r = await fetch(SHEET_URL+'?action=getSettings&t='+Date.now());
-    const d = await r.json();
-    appSettings = d;
-    if(!appSettings.categories||!appSettings.categories.length) appSettings.categories=DEFAULT_CATS;
-  }catch(e){
-    try{appSettings=JSON.parse(localStorage.getItem('5e_settings'))||appSettings;}catch(x){}
-    if(!appSettings.categories||!appSettings.categories.length) appSettings.categories=DEFAULT_CATS;
-  }
-  try{
-    const r2 = await fetch(SHEET_URL+'?action=getProducts&t='+Date.now());
-    products  = await r2.json();
-    if(!Array.isArray(products)||!products.length) throw new Error('empty');
-  }catch(e){
-    try{products=JSON.parse(localStorage.getItem('5e_products'))||[];}catch(x){products=[];}
-    if(!products.length) products=defaultProds();
-  }
+  // أولاً: حمل من localStorage فوراً وورّي الصفحة
+  try{appSettings=JSON.parse(localStorage.getItem('5e_settings'))||appSettings;}catch(x){}
+  if(!appSettings.categories||!appSettings.categories.length) appSettings.categories=DEFAULT_CATS;
+  if(!appSettings.social) appSettings.social={whatsapp:appSettings.whatsapp||'',facebook:'',instagram:'',tiktok:'https://www.tiktok.com/@5e3702'};
+
+  try{products=JSON.parse(localStorage.getItem('5e_products'))||[];}catch(x){}
+  if(!products.length) products=defaultProds();
+
+  // ورّي الصفحة فوراً
   const wa = appSettings.whatsapp||'201095179207';
   document.getElementById('waLink').href='https://wa.me/'+wa;
-  if(!appSettings.social) appSettings.social={whatsapp:appSettings.whatsapp||'',facebook:'',instagram:'',tiktok:'https://www.tiktok.com/@5e3702'};
   renderSocial();
   renderCats();
   renderGrid();
   populateGovDropdown();
   const ov=document.getElementById('loading');
   ov.classList.add('hide');
-  setTimeout(()=>ov.style.display='none',600);
+  setTimeout(()=>ov.style.display='none',400);
+
+  // بعدين: حدّث من الشيت في الخلفية
+  setTimeout(async()=>{
+    try{
+      const r = await fetch(SHEET_URL+'?action=getSettings&t='+Date.now(), {signal: AbortSignal.timeout(5000)});
+      const d = await r.json();
+      if(d && d.whatsapp){
+        appSettings = d;
+        if(!appSettings.categories||!appSettings.categories.length) appSettings.categories=DEFAULT_CATS;
+        if(!appSettings.social) appSettings.social={whatsapp:appSettings.whatsapp||'',facebook:'',instagram:'',tiktok:'https://www.tiktok.com/@5e3702'};
+        localStorage.setItem('5e_settings', JSON.stringify(appSettings));
+        document.getElementById('waLink').href='https://wa.me/'+(appSettings.whatsapp||'201095179207');
+        renderSocial();
+        renderCats();
+        populateGovDropdown();
+      }
+    }catch(e){}
+    try{
+      const r2 = await fetch(SHEET_URL+'?action=getProducts&t='+Date.now(), {signal: AbortSignal.timeout(5000)});
+      const p2 = await r2.json();
+      if(Array.isArray(p2)&&p2.length){
+        products = p2;
+        localStorage.setItem('5e_products', JSON.stringify(products));
+        renderGrid();
+      }
+    }catch(e){}
+  }, 100);
 }
 
 function defaultProds(){
@@ -1143,11 +1161,7 @@ function renderSocial(){
   ).join('');
 }
 // ── START ─────────────────────────────────────────────────
-if('requestIdleCallback' in window){
-  requestIdleCallback(init, {timeout:2000});
-} else {
-  setTimeout(init, 0);
-}
+init();
 </script>
 </body>
 </html>
